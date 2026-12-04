@@ -285,6 +285,9 @@ a{color:var(--accent)}
  .ambient-blob.four{top:73%;right:-60%}
 }
 
+
+.home-promo{position:fixed;z-index:25;right:max(14px,env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:min(340px,calc(100% - 28px));padding:15px 40px 15px 16px;border:1px solid var(--card-border);border-radius:19px;background:var(--background);color:var(--text);box-shadow:var(--shadow);touch-action:pan-y;}
+.home-promo strong{display:block;font-size:15px;margin-bottom:5px}.home-promo p{margin:0;font-size:13px;line-height:1.45;color:var(--muted)}.home-promo button{position:absolute;right:9px;top:9px;width:28px;height:28px;border:0;border-radius:50%;background:var(--disabled);color:var(--text);font-size:20px;cursor:pointer}.home-promo:focus-within{outline:2px solid var(--accent)}
 </style>
 </head>
 <body>
@@ -383,7 +386,7 @@ a{color:var(--accent)}
    <h2>What's new</h2><p>Discover what’s included with Skylark Edition 26.</p>
   </div>
   <article class="feature-card">
-   <h3>Edition 26</h3><p>Even more Bug fixes and stability.</p>
+   <h3>Edition 26</h3><p>Bug fixes and stability.</p>
   </article>
   <article class="feature-card requirements-card" id="requirements">
    <h3>Requirements</h3>
@@ -524,6 +527,86 @@ function showNewEdition(entry){
  $("newEditionLink").href=pageFor(entry);
  show("newEditionNotice");
 }
+async function start(){
+ hideDynamic();
+ disable("Checking compatibility…");
+ const device=detectDevice();
+ const label=device.kind==="iphone"?"iOS":device.kind==="ipad"?"iPadOS":
+  device.kind==="mac"?"iPadOS":"iOS and iPadOS";
+ $("tagline").textContent=device.kind==="mac"
+  ?"Skylark for iOS and iPadOS 26."
+  :`Skylark for ${label} 26.`;
+
+ try{
+  const response=await fetch(CONFIG.editionsJSON,{cache:"no-store"});
+  if(!response.ok)throw Error("Cannot retrieve editions.json");
+  const editions=editionList(await response.json());
+  const edition=editions.find(e=>editionNumber(e)===CONFIG.targetEdition);
+  if(!edition)throw Error("Edition 26 is missing");
+  if(finished)return;
+
+  const min=normalized(edition.min),max=normalized(edition.max);
+  const displayVersion=edition.version==null?"":String(edition.version);
+  const meta=[];
+  if(displayVersion)meta.push(`Version ${displayVersion}`);
+  if(min&&max)meta.push(`${label} ${min}–${max}`);
+  else if(min)meta.push(`Requires ${label} ${min} or later`);
+  $("editionMeta").textContent=meta.join(" · ")||"Skylark Edition 26";
+
+  // Highest priority: EOL always disables download, regardless of platform or link.
+  if(edition.eol===true){disable("End of Life");show("eolNotice");return;}
+
+  if(edition.beta===true)show("betaNotice");
+  if(edition.alert===true&&typeof edition.alertMessage==="string"&&edition.alertMessage.trim()){
+   $("alertText").textContent=edition.alertMessage.trim();show("alertNotice");
+  }
+
+  if(device.kind==="other"){disable("Unavailable");show("nonAppleNotice");return;}
+
+  if(device.kind==="mac"){
+   // macOS is NOT officially supported. Mac visitors may try the iPadOS
+   // Shortcut, never an invented macOS build or an iPhone-link fallback.
+   show("macNotice");
+   const link=validURL(edition.iPadOSLink);
+   if(link)enable(link);else missingDownload("macOS");
+   return;
+  }
+
+  if(!device.version){errorRedirect();return;}
+  if(compareVersions(device.version,CONFIG.absoluteMinimumOS)<0){
+   disable("Unavailable");show("oldSoftwareNotice");return;
+  }
+  if(min&&compareVersions(device.version,min)<0){
+   disable("Unsupported");show("findEdition");return;
+  }
+
+  const platform=device.kind==="ipad"?"iPadOS":"iOS";
+  const link=validURL(device.kind==="ipad"?edition.iPadOSLink:edition.link);
+  if(!link){missingDownload(platform);return;}
+  enable(link);
+
+  if(max&&compareVersions(device.version,max)>0){
+   if(major(device.version)===major(max)){
+    $("compatibilityText").textContent=
+     `You're using ${platform} ${device.version}. Edition 26 is confirmed through ${max}. You may still download Skylark, but compatibility with this software version has not yet been confirmed.`;
+    show("compatibilityNotice");
+   }else if(major(device.version)>major(max)){
+    showNewEdition(compatibleNewEdition(editions,major(device.version)));
+   }
+  }
+ }catch(err){
+  console.error("Skylark Edition 26:",err);
+  errorRedirect();
+ }finally{
+  if(!finished){finished=true;clearTimeout(timer);}
+ }
+}
+start();
+</script>
+<script>
+"use strict";
+(()=>{
+const $=id=>document.getElementById(id);
 /* Gradient Studio: appearance, palette, and independent motion settings. */
 const PALETTES=[
  {id:"skylark",name:"Skylark",
@@ -549,7 +632,8 @@ const PALETTES=[
   accentLight:"#6544b6",accentDark:"#c2a9ff"},
  {id:"mint",name:"Mint",
   light:["#5dd8b0","#9cebd3","#76c9ed"],dark:["#117e69","#318d7c","#226d98"],
-  accentLight:"#087c66",accentDark:"#7ce9c3"}
+  accentLight:"#087c66",accentDark:"#7ce9c3"},
+ {id:"holiday",name:"Holiday",light:["#e45b70","#efd18b","#65ad91"],dark:["#942b46","#987035","#216c50"],accentLight:"#a91c40",accentDark:"#ff8294"}
 ];
 const STUDIO_KEY="skylark-gradient-studio-v2";
 const DEFAULT_STUDIO={
@@ -607,9 +691,9 @@ function applyStudio(){
  root.style.setProperty("--cyan",colors[0]);
  root.style.setProperty("--purple",colors[1]);
  root.style.setProperty("--sky",colors[2]);
- root.style.setProperty("--title-1",colors[2]);
- root.style.setProperty("--title-2",colors[0]);
- root.style.setProperty("--title-3",colors[1]);
+ root.style.setProperty("--title-1",palette.id==="holiday"?(theme==="dark"?"#ff8294":"#a91c40"):colors[2]);
+ root.style.setProperty("--title-2",palette.id==="holiday"?(theme==="dark"?"#ffc4a2":"#d94d60"):colors[0]);
+ root.style.setProperty("--title-3",palette.id==="holiday"?(theme==="dark"?"#ff8294":"#a91c40"):colors[1]);
  const accent=theme==="dark"?palette.accentDark:palette.accentLight;
  root.style.setProperty("--accent",accent);
  root.style.setProperty("--accent-hover",mixHex(accent,theme==="dark"?"#ffffff":"#000000",.13));
@@ -705,81 +789,31 @@ $("copyrightYear").textContent=new Date().getFullYear();
 try{renderPalettes();applyStudio();}
 catch(err){console.error("Gradient Studio initialization:",err);}
 
-async function start(){
- hideDynamic();
- disable("Checking compatibility…");
- const device=detectDevice();
- const label=device.kind==="iphone"?"iOS":device.kind==="ipad"?"iPadOS":
-  device.kind==="mac"?"iPadOS":"iOS and iPadOS";
- $("tagline").textContent=device.kind==="mac"
-  ?"Skylark for iOS and iPadOS 26."
-  :`Skylark for ${label} 26.`;
 
+})();
+</script>
+<script>
+(()=>{
+ const KEY="skylark-home-screen-promotion-dismissed";
  try{
-  const response=await fetch(CONFIG.editionsJSON,{cache:"no-store"});
-  if(!response.ok)throw Error("Cannot retrieve editions.json");
-  const editions=editionList(await response.json());
-  const edition=editions.find(e=>editionNumber(e)===CONFIG.targetEdition);
-  if(!edition)throw Error("Edition 26 is missing");
-  if(finished)return;
-
-  const min=normalized(edition.min),max=normalized(edition.max);
-  const displayVersion=edition.version==null?"":String(edition.version);
-  const meta=[];
-  if(displayVersion)meta.push(`Version ${displayVersion}`);
-  if(min&&max)meta.push(`${label} ${min}–${max}`);
-  else if(min)meta.push(`Requires ${label} ${min} or later`);
-  $("editionMeta").textContent=meta.join(" · ")||"Skylark Edition 26";
-
-  // Highest priority: EOL always disables download, regardless of platform or link.
-  if(edition.eol===true){disable("End of Life");show("eolNotice");return;}
-
-  if(edition.beta===true)show("betaNotice");
-  if(edition.alert===true&&typeof edition.alertMessage==="string"&&edition.alertMessage.trim()){
-   $("alertText").textContent=edition.alertMessage.trim();show("alertNotice");
-  }
-
-  if(device.kind==="other"){disable("Unavailable");show("nonAppleNotice");return;}
-
-  if(device.kind==="mac"){
-   // macOS is NOT officially supported. Mac visitors may try the iPadOS
-   // Shortcut, never an invented macOS build or an iPhone-link fallback.
-   show("macNotice");
-   const link=validURL(edition.iPadOSLink);
-   if(link)enable(link);else missingDownload("macOS");
-   return;
-  }
-
-  if(!device.version){disable("Compatibility unavailable");show("unknownVersionNotice");return;}
-  if(compareVersions(device.version,CONFIG.absoluteMinimumOS)<0){
-   disable("Unavailable");show("oldSoftwareNotice");return;
-  }
-  if(min&&compareVersions(device.version,min)<0){
-   disable("Unsupported");show("findEdition");return;
-  }
-
-  const platform=device.kind==="ipad"?"iPadOS":"iOS";
-  const link=validURL(device.kind==="ipad"?edition.iPadOSLink:edition.link);
-  if(!link){missingDownload(platform);return;}
-  enable(link);
-
-  if(max&&compareVersions(device.version,max)>0){
-   if(major(device.version)===major(max)){
-    $("compatibilityText").textContent=
-     `You're using ${platform} ${device.version}. Edition 26 is confirmed through ${max}. You may still download Skylark, but compatibility with this software version has not yet been confirmed.`;
-    show("compatibilityNotice");
-   }else if(major(device.version)>major(max)){
-    showNewEdition(compatibleNewEdition(editions,major(device.version)));
-   }
-  }
- }catch(err){
-  console.error("Skylark Edition 26:",err);
-  errorRedirect();
- }finally{
-  if(!finished){finished=true;clearTimeout(timer);}
- }
-}
-start();
+  if(localStorage.getItem(KEY)==="true")return;
+  const device=detectDevice();
+  if(!["iphone","ipad"].includes(device.kind)||!device.version||compareVersions(device.version,"15.0")<0)return;
+  if(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches)return;
+  const card=document.createElement("aside");card.className="home-promo";card.setAttribute("aria-label","Add to Home Screen");
+  const title=document.createElement("strong");title.textContent="Skylark, closer to you.";
+  const text=document.createElement("p");text.textContent="For faster access, tap Share and select Add to Home Screen."+(compareVersions(device.version,"26.0")>=0?" Enable Open as Web App before adding.":"");
+  const close=document.createElement("button");close.type="button";close.textContent="×";close.setAttribute("aria-label","Dismiss Home Screen promotion");
+  function dismiss(){try{localStorage.setItem(KEY,"true");}catch{}card.remove();}
+  close.addEventListener("click",dismiss);
+  let origin=null;
+  card.addEventListener("touchstart",e=>{origin=e.touches.length===1?[e.touches[0].clientX,e.touches[0].clientY]:null;},{passive:true});
+  card.addEventListener("touchend",e=>{if(origin&&e.changedTouches.length){const t=e.changedTouches[0],dx=t.clientX-origin[0],dy=t.clientY-origin[1];if(dx>65&&dx>Math.abs(dy)*1.4)dismiss();}origin=null;},{passive:true});
+  card.addEventListener("touchcancel",()=>{origin=null;},{passive:true});
+  window.addEventListener("storage",e=>{if(e.key===KEY&&e.newValue==="true")card.remove();});
+  card.append(title,text,close);document.body.append(card);
+ }catch(err){console.warn("Home Screen promotion unavailable",err);}
+})();
 </script>
 </body>
 </html>
